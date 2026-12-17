@@ -8,6 +8,7 @@ A travel guide to ten places in Haiti, with an interactive map, search and filte
 
 ## Features
 
+- **"2095" design.** A dark, cinematic interface: glass panels, a holographic map with a lat/long grid and animated routes, a live Port-au-Prince clock, a hero slideshow of aerial photos and a "Haiti from the sky" photo gallery. All motion turns off when the visitor prefers reduced motion. Press `/` to jump to search.
 - **Interactive SVG map** drawn from latitude/longitude data. Map pins and cards are linked: hover one and the other highlights.
 - **Search and theme filters** (History, Beaches, Nature, Culture, Mountains), accent-insensitive, with the state kept in the URL.
 - **Trip planner.** Add places, reorder them, and see days and distances. "Shortest order" sorts stops with a nearest-neighbour route. The trip is saved in `localStorage`, synced across tabs, and shareable as `/trip?stops=…`.
@@ -56,7 +57,7 @@ Connected to Netlify: every push to `main` deploys automatically. There is no bu
 
 ## Photo credits
 
-Most photos come from [Wikimedia Commons](https://commons.wikimedia.org) and keep their original licenses. A few shared photos live in `images/`; their photographers are not known, and they will be credited or removed on request. The full list is on the site's [Photo credits](https://haiti-travel-carl.netlify.app/credits) page and in `js/data.js`.
+Most photos come from [Wikimedia Commons](https://commons.wikimedia.org) and keep their original licenses. The aerial photos in `images/sky-*` are by JOA ([@jeanoscar.a](https://www.instagram.com/jeanoscar.a/)). A few other shared photos live in `images/`; their photographers are not known, and they will be credited or removed on request. The full list is on the site's [Photo credits](https://haiti-travel-carl.netlify.app/credits) page and in `js/data.js`.
 
 ## License
 
