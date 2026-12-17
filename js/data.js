@@ -92,8 +92,91 @@ export const photos = {
         local: 'artibonite-river', widths: [480, 948],
         caption: 'The Artibonite River near Petite-Rivière',
         author: null, license: null
+    },
+    skySunsetBay: {
+        local: 'sky-sunset-bay', widths: [480, 960, 1192],
+        caption: 'Sunset over a mountain bay',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyBlueBay: {
+        local: 'sky-blue-bay', widths: [480, 960, 1192],
+        caption: 'A town on a deep blue bay',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skySandbar: {
+        local: 'sky-sandbar', widths: [480, 960, 1192],
+        caption: 'A sandbar in turquoise water',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyWaterfall: {
+        local: 'sky-waterfall', widths: [480, 960, 1192],
+        caption: 'A waterfall in the forest',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skySail: {
+        local: 'sky-sail', widths: [480, 960, 1156],
+        caption: 'A sailboat at sunset',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyRice: {
+        local: 'sky-rice', widths: [480, 960, 1192],
+        caption: 'Rice fields at sunrise',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyHuts: {
+        local: 'sky-huts', widths: [480, 960, 1192],
+        caption: 'Straw shades on a white-sand beach',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyFort: {
+        local: 'sky-fort', widths: [480, 960, 1192],
+        caption: 'A stone fort above the sea',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyCoconuts: {
+        local: 'sky-coconuts', widths: [480, 960, 1192],
+        caption: 'Fresh coconuts by the water',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyTown: {
+        local: 'sky-town', widths: [480, 960, 1192],
+        caption: 'A seaside town and its reef',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyCoast: {
+        local: 'sky-coast', widths: [480, 960, 1192],
+        caption: 'A long coastline at golden hour',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyRiver: {
+        local: 'sky-river', widths: [480, 960, 1166],
+        caption: 'A river through the mountains',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyIslet: {
+        local: 'sky-islet', widths: [480, 960, 1192],
+        caption: 'A palm-covered islet offshore',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyCove: {
+        local: 'sky-cove', widths: [480, 960, 1192],
+        caption: 'A turquoise cove below the hills',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyCliffs: {
+        local: 'sky-cliffs', widths: [480, 960, 1192],
+        caption: 'Cliffs and a lagoon on the coast',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
+    },
+    skyShore: {
+        local: 'sky-shore', widths: [480, 960, 1192],
+        caption: 'A beach and reef from above',
+        author: 'JOA (@jeanoscar.a)', authorUrl: 'https://www.instagram.com/jeanoscar.a/', license: null
     }
 };
+
+// Aerial photos shown in the "Haiti from above" gallery, in display order.
+export const aerials = ['skySunsetBay', 'skyBlueBay', 'skySandbar', 'skyWaterfall', 'skySail', 'skyRice', 'skyHuts', 'skyFort', 'skyCoconuts', 'skyTown', 'skyCoast', 'skyRiver', 'skyIslet', 'skyCove', 'skyCliffs', 'skyShore'];
 
 export const destinations = [
     {
@@ -309,8 +392,8 @@ export const destinations = [
             gettingThere: 'By road north from Port-au-Prince through Saint-Marc; allow a few hours each way.'
         },
         days: 1,
-        image: 'artiboniteRiver',
-        gallery: ['artiboniteRiver']
+        image: 'skyRice',
+        gallery: ['skyRice', 'artiboniteRiver']
     },
     {
         id: 'la-gonave',

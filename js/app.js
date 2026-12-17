@@ -1,5 +1,5 @@
-import { destinations, photos, TAGS, haitiOutline, islands, dominicanEdge, cities, commonsUrl, commonsPage, localUrl } from './data.js';
-import { nearest, orderRoute, routeKm, makeProjection, boundsOf } from './geo.js';
+import { destinations, photos, aerials, TAGS, haitiOutline, islands, dominicanEdge, cities, commonsUrl, commonsPage, localUrl } from './data.js';
+import { nearest, orderRoute, routeKm, makeProjection, boundsOf, haversineKm } from './geo.js';
 import { trip } from './trip.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -12,6 +12,11 @@ const icon = (name, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use h
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const fmtDays = d => (d < 1 ? 'Half a day' : plural(d, 'day'));
 const fmtKm = km => `${Math.round(km)} km`;
+const fmtCoord = ({ lat, lng }) => `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} · ${Math.abs(lng).toFixed(2)}°${lng <= 0 ? 'W' : 'E'}`;
+const pad2 = n => String(n).padStart(2, '0');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const capital = cities.find(c => c.capital);
+const clockFmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Port-au-Prince', hour: '2-digit', minute: '2-digit' });
 
 // ---------- Images ----------
 
@@ -41,13 +46,13 @@ function photoUrl(p, width) {
     return localUrl(p.local, w);
 }
 
-function picture(key, label, sizes = '100vw', { eager = false } = {}) {
+function picture(key, label, sizes = '100vw', { eager = false, cls = '' } = {}) {
     const p = key && photos[key];
     if (!p) return illustration(label);
     const srcset = p.local
         ? p.widths.map(w => `${localUrl(p.local, w)} ${w}w`).join(', ')
         : WIDTHS.map(w => `${commonsUrl(p.file, w)} ${w}w`).join(', ');
-    return `<img src="${photoUrl(p, 1280)}" srcset="${srcset}" sizes="${sizes}" alt="${esc(p.caption)}"
+    return `<img${cls ? ` class="${cls}"` : ''} src="${photoUrl(p, 1280)}" srcset="${srcset}" sizes="${sizes}" alt="${esc(p.caption)}"
         ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" data-label="${esc(label)}">`;
 }
 
@@ -66,18 +71,32 @@ const mapBounds = boundsOf([...haitiOutline, ...islands.tortuga, ...dominicanEdg
 function renderMap({ places, active = null, route = null, width = 640 }) {
     const { project, height } = makeProjection(mapBounds, width, 18);
     const poly = pts => pts.map(project).map(p => p.join(',')).join(' ');
-    const routeLine = route && route.length > 1
-        ? `<polyline class="map-route" points="${route.map(d => project([d.coords.lng, d.coords.lat]).join(',')).join(' ')}"/>`
+    const routePts = route && route.length > 1 ? route.map(d => project([d.coords.lng, d.coords.lat]).join(',')).join(' ') : '';
+    const routeLine = routePts
+        ? `<polyline class="map-route-glow" points="${routePts}"/><polyline class="map-route" points="${routePts}"/>`
         : '';
+    // Graticule every half degree, labelled on whole degrees.
+    const grat = [];
+    for (let lat = Math.ceil(mapBounds.minLat * 2) / 2; lat <= mapBounds.maxLat; lat += 0.5) {
+        const [x1, y] = project([mapBounds.minLng, lat]); const [x2] = project([mapBounds.maxLng, lat]);
+        grat.push(`<line class="grat" x1="${x1}" y1="${y}" x2="${x2}" y2="${y}"/>`);
+        if (Number.isInteger(lat)) grat.push(`<text class="grat-label" x="${x1 + 2}" y="${y - 4}">${lat}°N</text>`);
+    }
+    for (let lng = Math.ceil(mapBounds.minLng * 2) / 2; lng <= mapBounds.maxLng; lng += 0.5) {
+        const [x, y1] = project([lng, mapBounds.maxLat]); const [, y2] = project([lng, mapBounds.minLat]);
+        grat.push(`<line class="grat" x1="${x}" y1="${y1}" x2="${x}" y2="${y2}"/>`);
+        if (Number.isInteger(lng)) grat.push(`<text class="grat-label" x="${x + 3}" y="${y1 + 11}">${Math.abs(lng)}°W</text>`);
+    }
     const pins = places.map((d, i) => {
         const [x, y] = project([d.coords.lng, d.coords.lat]);
         const label = route ? String(i + 1) : '';
         return `<a href="/destinations/${d.id}" data-link class="pin${d.id === active ? ' is-active' : ''}" data-id="${d.id}"
                 aria-label="${esc(d.name)}, ${esc(d.region)}">
+            <circle cx="${x}" cy="${y}" r="${route ? 11 : 7}" class="pin-pulse"/>
             <circle cx="${x}" cy="${y}" r="${route ? 11 : 7}" class="pin-dot"/>
-            ${label ? `<text x="${x}" y="${y + 4}" class="pin-num">${label}</text>` : ''}
-            <g class="pin-label"><rect x="${x + 12}" y="${y - 13}" width="${d.name.length * 7.2 + 16}" height="26" rx="13"/>
-            <text x="${x + 20}" y="${y + 4}">${esc(d.name)}</text></g>
+            ${label ? `<text x="${x}" y="${y + 3.5}" class="pin-num">${label}</text>` : `<circle cx="${x}" cy="${y}" r="2.4" class="pin-core"/>`}
+            <g class="pin-label"><rect x="${x + 13}" y="${y - 13}" width="${d.name.length * 6.6 + 18}" height="26" rx="13"/>
+            <text x="${x + 22}" y="${y + 4}">${esc(d.name)}</text></g>
         </a>`;
     }).join('');
     const cityMarks = cities.map(c => {
@@ -87,6 +106,7 @@ function renderMap({ places, active = null, route = null, width = 640 }) {
     }).join('');
     const [drX, drY] = project([-71.42, 18.95]);
     return `<svg class="map" viewBox="0 0 ${width} ${height}" role="group" aria-label="Map of Haiti">
+        <g aria-hidden="true">${grat.join('')}</g>
         <polygon class="neighbor" points="${poly(dominicanEdge)}"/>
         <text class="neighbor-label" x="${drX}" y="${drY}" transform="rotate(-90 ${drX} ${drY})">Dominican Republic</text>
         <polygon class="land shadow" points="${poly(haitiOutline)}" transform="translate(3 4)"/>
@@ -108,8 +128,8 @@ function tripButton(d, { compact = false } = {}) {
 }
 
 function card(d) {
-    return `<article class="card" data-id="${d.id}">
-        <a href="/destinations/${d.id}" data-link class="card-media" tabindex="-1" aria-hidden="true">${picture(d.image, d.name, '(max-width: 700px) 100vw, 360px')}</a>
+    return `<article class="card lit" data-id="${d.id}">
+        <a href="/destinations/${d.id}" data-link class="card-media" tabindex="-1" aria-hidden="true">${picture(d.image, d.name, '(max-width: 700px) 100vw, 360px')}<span class="media-hud">${fmtCoord(d.coords)}</span></a>
         <div class="card-body">
             <p class="eyebrow">${icon('pin')}${esc(d.region)} · ${d.tags.map(esc).join(', ')}</p>
             <h3><a href="/destinations/${d.id}" data-link>${esc(d.name)}</a></h3>
@@ -139,23 +159,51 @@ function filterPlaces(q, tag) {
     });
 }
 
+const HERO_REEL = ['skySunsetBay', 'skySandbar', 'skyBlueBay', 'skyCliffs', 'skyIslet'];
+
 function homeView(params) {
     setMeta('', 'A travel guide to ten places in Haiti, with an interactive map, a trip planner and practical advice.');
     const q = params.get('q') || '';
     const tag = TAGS.includes(params.get('tag')) ? params.get('tag') : '';
+    const regions = new Set(destinations.map(d => d.region)).size;
+    const names = destinations.map(d => `<span>${esc(d.name)}</span>`).join('');
     return `
     <section class="hero">
-        <div class="hero-media">${picture('citadelleAerial', 'Citadelle Laferrière', '100vw', { eager: true })}</div>
-        <div class="wrap hero-inner">
-            <h1>Haiti, from the Citadelle <em>to the sea.</em></h1>
-            <p class="lead">Ten places worth the journey: mountain fortresses, a royal palace, blue pools, quiet islands and a town of artists.</p>
-            <form class="hero-search" role="search" data-search>
-                <label class="sr" for="heroQ">Search destinations</label>
-                ${icon('search')}
-                <input id="heroQ" name="q" type="search" placeholder="Try “history”, “beach” or “Jacmel”" value="${esc(q)}" autocomplete="off">
-                <button type="submit">Search</button>
-            </form>
+        <div class="wrap hero-grid">
+            <div class="hero-copy">
+                <p class="hud-tag"><span class="live-dot"></span>Live · Port-au-Prince <b data-clock>--:--</b> · ${fmtCoord(capital.coords)}</p>
+                <h1>Haiti, <span class="grad">beyond time.</span></h1>
+                <p class="lead">Fortresses on mountaintops, blue pools in the forest, islands in a turquoise sea. Ten places worth the journey, mapped and ready to plan.</p>
+                <form class="cmd" role="search" data-search>
+                    <label class="sr" for="heroQ">Search destinations</label>
+                    ${icon('search')}
+                    <input id="heroQ" name="q" type="search" placeholder="Search “history”, “beach”, “Jacmel”" value="${esc(q)}" autocomplete="off">
+                    <span class="kbd" aria-hidden="true">/</span>
+                    <button type="submit">Search</button>
+                </form>
+                <dl class="hero-stats">
+                    <div><dt>Destinations</dt><dd>${destinations.length}</dd></div>
+                    <div><dt>Regions</dt><dd>${regions}</dd></div>
+                    <div><dt>Free since</dt><dd>1804</dd></div>
+                    <div><dt>Highest peak</dt><dd>2,680 m</dd></div>
+                </dl>
+            </div>
+            <div class="stage" aria-hidden="true">
+                <div class="portal portal-side left">${picture('skyRice', '', '30vw')}</div>
+                <div class="portal portal-side right">${picture('skyWaterfall', '', '30vw')}</div>
+                <div class="portal portal-main">
+                    ${HERO_REEL.map((k, i) => picture(k, '', '(max-width: 980px) 90vw, 40vw', { eager: i === 0, cls: i === 0 ? 'is-on' : '' })).join('')}
+                    <div class="scan"></div>
+                    <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+                    <div class="portal-top"><span>Haiti · from above</span><span>REC ●</span></div>
+                    <div class="portal-hud">
+                        <div>Frame <span id="reelNum">01</span> / ${pad2(HERO_REEL.length)}<b id="reelCap">${esc(photos[HERO_REEL[0]].caption)}</b></div>
+                        <div class="bars">${HERO_REEL.map((_, i) => `<i${i ? '' : ' class="is-on"'}></i>`).join('')}</div>
+                    </div>
+                </div>
+            </div>
         </div>
+        <div class="ticker" aria-hidden="true"><div class="ticker-track">${names}${names}</div></div>
     </section>
 
     <aside class="advisory wrap" aria-label="Travel advisory">
@@ -163,16 +211,19 @@ function homeView(params) {
         <p><strong>Plan carefully.</strong> Conditions in Haiti change quickly. Check your government's latest travel advisory before you book. <a href="/about#before-you-go" data-link>What to know</a></p>
     </aside>
 
-    <section class="explore wrap" id="explore" aria-labelledby="exploreTitle">
-        <div class="explore-head">
-            <h2 id="exploreTitle">Explore the map</h2>
+    <section class="explore section wrap" id="explore" aria-labelledby="exploreTitle">
+        <div class="section-head" data-reveal>
+            <div>
+                <p class="idx">01 · Explore</p>
+                <h2 id="exploreTitle">The living map</h2>
+            </div>
             <div class="filters" role="group" aria-label="Filter by theme">
                 <button class="chip${tag ? '' : ' is-on'}" data-tag="" aria-pressed="${!tag}">All</button>
                 ${TAGS.map(t => `<button class="chip${t === tag ? ' is-on' : ''}" data-tag="${t}" aria-pressed="${t === tag}">${t}</button>`).join('')}
             </div>
         </div>
         <div class="explore-grid">
-            <div class="map-panel" id="mapPanel"></div>
+            <div class="map-panel lit" id="mapPanel"></div>
             <div>
                 <p class="results" id="results" aria-live="polite"></p>
                 <div class="cards" id="cards"></div>
@@ -180,13 +231,36 @@ function homeView(params) {
         </div>
     </section>
 
-    <section class="band">
-        <div class="wrap band-inner">
+    <section class="section wrap" aria-labelledby="aboveTitle">
+        <div class="section-head" data-reveal>
             <div>
-                <h2>Build your route</h2>
-                <p>Add places as you browse. Your trip saves in this browser, orders itself by distance and gives you a link to share.</p>
+                <p class="idx">02 · From above</p>
+                <h2 id="aboveTitle">Haiti, from the sky</h2>
             </div>
-            <a class="btn-light" href="/trip" data-link>Open my trip ${icon('arrow')}</a>
+            <p>Bays, reefs, rice fields and rivers, photographed by <a href="https://www.instagram.com/jeanoscar.a/">JOA (@jeanoscar.a)</a>. Select any photo to see it full size.</p>
+        </div>
+        <div class="mosaic" data-reveal>
+            ${aerials.map((k, i) => `<button class="tile" data-lightbox="aerial" data-index="${i}" aria-label="Open photo: ${esc(photos[k].caption)}">
+                ${picture(k, '', '(max-width: 640px) 50vw, 300px')}
+                <span class="tile-cap"><span>${pad2(i + 1)}</span>${esc(photos[k].caption)}</span>
+            </button>`).join('')}
+        </div>
+    </section>
+
+    <section class="band wrap" aria-labelledby="planTitle">
+        <div class="band-panel lit" data-reveal>
+            <div>
+                <p class="idx">03 · Plan</p>
+                <h2 id="planTitle">Build your route</h2>
+                <p>Add places as you browse. Your trip saves in this browser, finds the shortest order and gives you a link to share.</p>
+                <a class="btn" href="/trip" data-link>Open my trip ${icon('arrow')}</a>
+            </div>
+            <svg class="band-art" viewBox="0 0 360 200" aria-hidden="true">
+                <defs><linearGradient id="bandGrad" x1="0" x2="1"><stop offset="0" stop-color="#5ef2d6"/><stop offset="1" stop-color="#4f8cff"/></linearGradient></defs>
+                <path d="M40 40 C 140 40, 120 110, 200 110 S 300 160, 320 165"/>
+                <circle cx="40" cy="40" r="7"/><circle cx="200" cy="110" r="7"/><circle class="end" cx="320" cy="165" r="7"/>
+                <text x="56" y="44">01 CITADELLE</text><text x="214" y="104">02 PORT-AU-PRINCE</text><text x="226" y="190">03 JACMEL</text>
+            </svg>
         </div>
     </section>`;
 }
@@ -200,7 +274,7 @@ function updateExplore(params) {
     cards.innerHTML = list.length
         ? list.map(card).join('')
         : `<div class="empty"><p>No places match “${esc(q)}”${tag ? ` in ${esc(tag)}` : ''}.</p><button class="link-btn" data-clear>Clear filters</button></div>`;
-    $('#mapPanel').innerHTML = renderMap({ places: list });
+    $('#mapPanel').innerHTML = `<div class="map-hud"><span>Live map · <b>${pad2(list.length)}</b> places</span><span>${fmtCoord(capital.coords)}</span></div>${renderMap({ places: list })}`;
     $('#results').textContent = `${plural(list.length, 'place')}${tag ? ` · ${tag}` : ''}${q ? ` · “${q}”` : ''}`;
     $$('.chip').forEach(c => {
         const on = c.dataset.tag === tag;
@@ -215,6 +289,7 @@ function destinationView(id) {
     if (!d) return notFoundView();
     setMeta(d.name, d.summary);
     const near = nearest(d, destinations, 3);
+    const fromCapital = haversineKm(d.coords, capital.coords);
     const gallery = d.gallery.map((key, i) => `
         <button class="thumb" data-lightbox="${d.id}" data-index="${i}" aria-label="Open photo: ${esc(photos[key].caption)}">
             ${picture(key, d.name, '(max-width: 700px) 50vw, 240px')}
@@ -225,13 +300,22 @@ function destinationView(id) {
             ${d.gallery.length ? `<button class="detail-media" data-lightbox="${d.id}" data-index="0" aria-label="Open photos of ${esc(d.name)}">` : '<div class="detail-media">'}
                 ${picture(d.image, d.name, '100vw', { eager: true })}
             ${d.gallery.length ? '</button>' : '</div>'}
+            <div class="detail-overlay wrap">
+                <nav class="crumbs" aria-label="Breadcrumb"><a href="/#explore" data-link>${icon('back')}All places</a></nav>
+                <div class="detail-title">
+                    <p class="eyebrow">${icon('pin')}${esc(d.region)} · ${d.tags.map(esc).join(', ')}</p>
+                    <h1 tabindex="-1">${esc(d.name)}</h1>
+                    <p class="lead">${esc(d.title)}.</p>
+                    <div class="hud-row">
+                        <span class="hud-chip">${fmtCoord(d.coords)}</span>
+                        <span class="hud-chip"><b>${fmtKm(fromCapital)}</b> from Port-au-Prince</span>
+                        <span class="hud-chip"><b>${esc(fmtDays(d.days))}</b> to visit</span>
+                    </div>
+                </div>
+            </div>
         </div>
         <div class="wrap detail-grid">
             <div class="detail-main">
-                <nav class="crumbs" aria-label="Breadcrumb"><a href="/#explore" data-link>${icon('back')}All places</a></nav>
-                <p class="eyebrow">${icon('pin')}${esc(d.region)} · ${d.tags.map(esc).join(', ')}</p>
-                <h1 tabindex="-1">${esc(d.name)}</h1>
-                <p class="lead">${esc(d.title)}.</p>
                 ${d.body.map(p => `<p>${esc(p)}</p>`).join('')}
                 <h2>Highlights</h2>
                 <ul class="ticks">${d.highlights.map(h => `<li>${icon('check')}${esc(h)}</li>`).join('')}</ul>
@@ -242,7 +326,7 @@ function destinationView(id) {
                 </ul>
                 <p class="note">Distances are straight-line. Roads in Haiti are slower than they look.</p>
             </div>
-            <aside class="facts" aria-label="Plan your visit">
+            <aside class="facts lit" aria-label="Plan your visit">
                 <h2>Plan your visit</h2>
                 <dl>
                     <dt>${icon('clock')}Time needed</dt><dd>${esc(d.facts.time)}</dd>
@@ -354,11 +438,14 @@ function creditsView() {
                 <td>${esc(p.author || 'See file page')}</td>
                 <td>${esc(p.license || 'See file page')}</td></tr>`).join('')}
             </tbody></table></div>
+        <h2>Aerial photography</h2>
+        <p>The aerial photos are by <a href="https://www.instagram.com/jeanoscar.a/">JOA (@jeanoscar.a)</a> on Instagram.</p>
+        <ul class="ticks">${local.filter(p => p.authorUrl).map(p => `<li>${icon('check')}${esc(p.caption)}</li>`).join('')}</ul>
         <h2>Shared photos</h2>
         <p>These photos were shared with Haiti Travel and their original photographers are not known.
         If one of them is yours, get in touch through <a href="https://carlmesidor.com">carlmesidor.com</a>
         and it will be credited the way you want, or removed.</p>
-        <ul class="ticks">${local.map(p => `<li>${icon('check')}${esc(p.caption)}</li>`).join('')}</ul>
+        <ul class="ticks">${local.filter(p => !p.authorUrl).map(p => `<li>${icon('check')}${esc(p.caption)}</li>`).join('')}</ul>
     </section>`;
 }
 
@@ -385,10 +472,13 @@ function route({ focus = true } = {}) {
     else if (path === '/credits') html = creditsView();
     else html = notFoundView();
 
+    stopReel();
     main.innerHTML = html;
     document.body.dataset.view = path === '/' ? 'home' : parts[0];
-    if (path === '/') updateExplore(params);
+    if (path === '/') { updateExplore(params); startReel(); }
     swapBrokenImages(main);
+    tickClock();
+    observeReveals();
 
     if (location.hash) {
         requestAnimationFrame(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
@@ -429,12 +519,13 @@ function showPhoto() {
     const p = photos[lb.keys[lb.i]];
     $('#lbImg').src = photoUrl(p, 1920);
     $('#lbImg').alt = p.caption;
-    $('#lbCaption').innerHTML = `${esc(p.caption)} <span>· ${esc(p.author || (p.local ? 'Haiti Travel' : 'Wikimedia Commons'))}${p.license ? `, ${esc(p.license)}` : ''} · ${lb.i + 1} of ${lb.keys.length}</span>`;
+    const who = esc(p.author || (p.local ? 'Photographer unknown' : 'Wikimedia Commons'));
+    $('#lbCaption').innerHTML = `${esc(p.caption)} <span>· ${p.authorUrl ? `<a href="${p.authorUrl}">${who}</a>` : who}${p.license ? `, ${esc(p.license)}` : ''} · ${lb.i + 1} of ${lb.keys.length}</span>`;
     $$('.lb-prev, .lb-next', lb.el).forEach(b => { b.hidden = lb.keys.length < 2; });
 }
 
 function openLightbox(id, index) {
-    lb.keys = byId[id].gallery;
+    lb.keys = id === 'aerial' ? aerials : byId[id]?.gallery || [];
     if (!lb.keys.length) return;
     lb.i = index;
     showPhoto();
@@ -543,6 +634,60 @@ trip.onChange(ids => {
 
 window.addEventListener('popstate', () => route());
 window.addEventListener('scroll', () => $('#siteHeader').classList.toggle('is-solid', window.scrollY > 40), { passive: true });
+
+// ---------- Live touches: clock, hero reel, reveals, cursor light ----------
+
+function tickClock() {
+    const t = clockFmt.format(new Date());
+    $$('[data-clock]').forEach(el => { el.textContent = t; });
+}
+
+let reelTimer;
+function stopReel() { clearInterval(reelTimer); }
+function startReel() {
+    if (reduceMotion) return;
+    const imgs = $$('.portal-main img');
+    const bars = $$('.portal-main .bars i');
+    if (imgs.length < 2) return;
+    let i = 0;
+    reelTimer = setInterval(() => {
+        imgs[i].classList.remove('is-on'); bars[i]?.classList.remove('is-on');
+        i = (i + 1) % imgs.length;
+        imgs[i].classList.add('is-on'); bars[i]?.classList.add('is-on');
+        $('#reelNum').textContent = pad2(i + 1);
+        $('#reelCap').textContent = imgs[i].alt;
+    }, 5200);
+}
+
+const revealer = 'IntersectionObserver' in window && !reduceMotion
+    ? new IntersectionObserver(entries => entries.forEach(en => {
+        if (en.isIntersecting) { en.target.classList.add('is-in'); revealer.unobserve(en.target); }
+    }), { rootMargin: '0px 0px -8% 0px' })
+    : null;
+if (revealer) document.documentElement.classList.add('reveal');
+function observeReveals() {
+    $$('[data-reveal]', main).forEach(el => revealer ? revealer.observe(el) : el.classList.add('is-in'));
+}
+
+document.addEventListener('pointermove', e => {
+    const el = e.target.closest?.('.lit');
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    el.style.setProperty('--my', `${e.clientY - r.top}px`);
+}, { passive: true });
+
+// Press "/" to jump to search.
+document.addEventListener('keydown', e => {
+    if (e.key !== '/' || e.target.closest('input, textarea, [contenteditable]')) return;
+    const input = $('#heroQ');
+    if (!input) return;
+    e.preventDefault();
+    input.focus();
+    input.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+});
+
+setInterval(tickClock, 15000);
 
 // ---------- Start ----------
 
