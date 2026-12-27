@@ -83,9 +83,10 @@ main { position: relative; z-index: 1; }
 .header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); }
 .brand:hover { color: var(--ink); }
-.brand-mark { width: 34px; height: 34px; }
+.brand-mark { width: 54px; height: 43px; }
+.footer-logo { width: 120px; height: 96px; margin-bottom: 18px; }
 .brand-word, .footer-brand { font: 500 1.05rem/1 var(--display); letter-spacing: 0.02em; text-transform: uppercase; display: inline-flex; align-items: baseline; gap: 8px; }
-.brand-word span, .footer-brand span { font: 400 0.68rem var(--mono); letter-spacing: 0.22em; color: var(--cyan); }
+.brand-word span, .footer-brand span { font: 400 0.68rem var(--mono); letter-spacing: 0.22em; color: var(--gold); }
 .nav { display: flex; align-items: center; gap: 4px 26px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
 .nav a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; color: var(--muted); text-decoration: none; font-weight: 500; font-size: 0.94rem; transition: color .2s; }
 .nav a:hover { color: var(--ink); }
